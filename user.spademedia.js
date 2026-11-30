@@ -1,8 +1,14 @@
-// Rex 模块：MetArt × PikPak v1.2.2
+// Rex 模块：MetArt × PikPak v1.2.3
 // MetArt 最新影片：目录来自 MetArt 官网，点播走你自己的服务——
 // 服务找磁力、转存 PikPak，再出流。服务地址不在文件里写死，装好后在模块设置里
 // 的“服务地址”自己填一次（你的 Worker 地址）；填好打开一次列表，地址就记住了，
 // 详情页直接用。凭证（PikPak 账号）只存在你自己 Cloudflare 账号的 Secret 里，不进这个模块。
+// v1.2.3（2026-11-30）：
+//  - 封面彻底改走服务端：v1.2.1/v1.2.2 想用 Widget.storage 把列表封面带到详情页，
+//    但 Rex 的 storage 在这条路上不可靠（完整 URL 当 key 存取失效，安全短 key 也没救回来），
+//    图片还是全挂。改法：服务端建目录/搜索时把每部真封面按图集地址存进 KV 封面索引
+//    （poster:index），/scene 优先查索引拿封面，查不到才抓图集页。模块不再存封面，
+//    详情页直接用 /scene 给的封面。服务同步升到 v1.2.3。
 // v1.2.2（2026-11-30）：
 //  - 修 v1.2.1 的回归：v1.2.1 把封面按完整 URL 当 key 存进 Widget.storage，
 //    但 Rex 的 storage key 不能含 :// 和 /，存取失效，详情页拿不到列表封面，
@@ -32,7 +38,7 @@
 var WidgetMetadata = {
   id: "user.metartpikpak",
   title: "MetArt × PikPak",
-  version: "1.2.2",
+  version: "1.2.3",
   requiredVersion: "0.0.7",
   description: "MetArt 最新影片，点播走自己的 PikPak 服务：服务找磁力、转存 PikPak，再出流。",
   globalParams: [
@@ -98,14 +104,6 @@ function base(params) {
 function fmtNum(n) {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
-// 详情页只收到 link 字符串，封面要靠 Widget.storage 从列表带过去。
-// 注意：storage 的 key 不能用完整 URL（含 :// 和 /，Rex 里存取会失效），
-// 用图集地址里的模特+日期+标题拼一个安全的短 key。
-function posterKey(link) {
-  var m = String(link || "").match(/\/model\/([a-z0-9-]+)\/(?:movie|gallery)\/([0-9]{8})\/([A-Z0-9_]+)/);
-  if (!m) return "";
-  return "poster:" + m[1] + "_" + m[2] + "_" + m[3];
-}
 function toItem(c) {
   var sub = (c.modelName || c.model || "") + (c.date ? " · " + c.date : "");
   // 排行列表项带真实数字（最新/搜索没有这些字段，就只显示模特+日期）。
@@ -113,9 +111,6 @@ function toItem(c) {
   if (typeof c.rating === "number") stats += "评分 " + c.rating.toFixed(2);
   if (typeof c.views === "number") stats += (stats ? " · " : "") + fmtNum(c.views) + " 次观看";
   if (typeof c.favorites === "number") stats += (stats ? " · " : "") + fmtNum(c.favorites) + " 收藏";
-  // 列表封面就是对的（目录 API / 卡片给的真封面）。先把它按安全短 key 存起来，
-  // 详情页优先用这张，别用 /scene 那边抓来的——/scene 的图集页抓取会拿到全站通用图。
-  try { var pk = posterKey(c.url || c.id); if (pk && c.poster) Widget.storage.set(pk, c.poster); } catch (e) {}
   return {
     id: c.id, type: "url", link: c.url || c.id,
     title: c.title + (c.kind === "gallery" ? "（图集）" : ""),
@@ -191,15 +186,12 @@ async function loadDetail(link) {
   if (!b) throw new Error("先打开一次最新影片列表（服务地址存在模块设置里），再点详情");
   b = b.replace(/\/+$/, "");
   var d = await getJson(b + "/scene?u=" + encodeURIComponent(link));
-  // 详情封面优先用列表里存的那张（目录给的真封面）；/scene 的封面只在列表没存时才用。
-  var listPoster = "";
-  try { var pk2 = posterKey(link); if (pk2) listPoster = Widget.storage.get(pk2) || ""; } catch (e) {}
   var item = {
     id: d.id || link, type: "url", link: d.url || link,
     title: d.title || "",
     subtitle: (d.model || "") + (d.date ? " · " + d.date : ""),
     description: d.description || "",
-    posterPath: listPoster || d.poster || "",
+    posterPath: d.poster || "",
     releaseDate: d.date || "",
   };
   // 详情页就是播放入口：查一下这部在 PikPak 里好了没。好了就把直链挂成 videoUrl，
