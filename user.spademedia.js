@@ -1,8 +1,12 @@
-// Rex 模块：MetArt × PikPak v1.2.0
+// Rex 模块：MetArt × PikPak v1.2.1
 // MetArt 最新影片：目录来自 MetArt 官网，点播走你自己的服务——
 // 服务找磁力、转存 PikPak，再出流。服务地址不在文件里写死，装好后在模块设置里
 // 的“服务地址”自己填一次（你的 Worker 地址）；填好打开一次列表，地址就记住了，
 // 详情页直接用。凭证（PikPak 账号）只存在你自己 Cloudflare 账号的 Secret 里，不进这个模块。
+// v1.2.1（2026-11-30）：
+//  - 修封面会变的问题：列表封面（目录 API / 卡片给的真封面）是对的，详情页的 /scene
+//    封面是错的——图集页抓取会拿到全站通用图，所有片子都变成同一张。改法：列表生成
+//    时把封面按链接存起来，详情页优先用列表那张；/scene 的封面只在列表没存时才用。
 // v1.2.0（2026-11-30）：
 //  - Top 精选拆成三个真正的排行窗口：评分最高 / 最多观看 / 最多收藏。找到真数据源了——
 //    MetArt 新站的 JSON API（metart.com/api/movies，order=RATING/VIEWS/FAVORITES），
@@ -22,7 +26,7 @@
 var WidgetMetadata = {
   id: "user.metartpikpak",
   title: "MetArt × PikPak",
-  version: "1.2.0",
+  version: "1.2.1",
   requiredVersion: "0.0.7",
   description: "MetArt 最新影片，点播走自己的 PikPak 服务：服务找磁力、转存 PikPak，再出流。",
   globalParams: [
@@ -95,6 +99,9 @@ function toItem(c) {
   if (typeof c.rating === "number") stats += "评分 " + c.rating.toFixed(2);
   if (typeof c.views === "number") stats += (stats ? " · " : "") + fmtNum(c.views) + " 次观看";
   if (typeof c.favorites === "number") stats += (stats ? " · " : "") + fmtNum(c.favorites) + " 收藏";
+  // 列表封面就是对的（目录 API / 卡片给的真封面）。先把它按链接存起来，
+  // 详情页优先用这张，别用 /scene 那边抓来的——/scene 的图集页抓取会拿到全站通用图。
+  try { if (c.poster) Widget.storage.set("poster:" + (c.url || c.id), c.poster); } catch (e) {}
   return {
     id: c.id, type: "url", link: c.url || c.id,
     title: c.title + (c.kind === "gallery" ? "（图集）" : ""),
@@ -170,12 +177,15 @@ async function loadDetail(link) {
   if (!b) throw new Error("先打开一次最新影片列表（服务地址存在模块设置里），再点详情");
   b = b.replace(/\/+$/, "");
   var d = await getJson(b + "/scene?u=" + encodeURIComponent(link));
+  // 详情封面优先用列表里存的那张（目录给的真封面）；/scene 的封面只在列表没存时才用。
+  var listPoster = "";
+  try { listPoster = Widget.storage.get("poster:" + link) || ""; } catch (e) {}
   var item = {
     id: d.id || link, type: "url", link: d.url || link,
     title: d.title || "",
     subtitle: (d.model || "") + (d.date ? " · " + d.date : ""),
     description: d.description || "",
-    posterPath: d.poster || "",
+    posterPath: listPoster || d.poster || "",
     releaseDate: d.date || "",
   };
   // 详情页就是播放入口：查一下这部在 PikPak 里好了没。好了就把直链挂成 videoUrl，
