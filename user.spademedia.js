@@ -1,8 +1,13 @@
-// Rex 模块：MetArt × PikPak v1.2.4
+// Rex 模块：MetArt × PikPak v1.2.5
 // MetArt 最新影片：目录来自 MetArt 官网，点播走你自己的服务——
 // 服务找磁力、转存 PikPak，再出流。服务地址不在文件里写死，装好后在模块设置里
 // 的“服务地址”自己填一次（你的 Worker 地址）；填好打开一次列表，地址就记住了，
 // 详情页直接用。凭证（PikPak 账号）只存在你自己 Cloudflare 账号的 Secret 里，不进这个模块。
+// v1.2.5（2026-12-02）：
+//  - 失败占位卡：服务端 /stream 现在对非 ready 状态都带 code、message、nextStep，
+//    详情页直接拿来显示（状态 + 下一步），不再是干巴巴的“未加载到相关资源”；
+//    /stream 报错（比如 PikPak 登录失效）时详情页也显示原因，不再静默吞掉。
+//    服务同步升到 v1.2.8（标题归一化 + 统一错误码）。
 // v1.2.4（2026-12-01）：
 //  - 修“第二天再播显示失效”：PikPak 直链是签名的、约 2 天过期，Rex 播放器会把解析后
 //    的直链缓存下来第二天接着用，过期就失效。改法：播放地址每次都挂新鲜时间戳——
@@ -44,7 +49,7 @@
 var WidgetMetadata = {
   id: "user.metartpikpak",
   title: "MetArt × PikPak",
-  version: "1.2.4",
+  version: "1.2.5",
   requiredVersion: "0.0.7",
   description: "MetArt 最新影片，点播走自己的 PikPak 服务：服务找磁力、转存 PikPak，再出流。",
   globalParams: [
@@ -194,6 +199,28 @@ async function search(params) {
   return d.items.map(toItem);
 }
 
+// 服务端失败占位卡：状态 + 下一步，显示在详情简介最前面。
+// 服务端 v1.2.8 起 /stream 的非 ready 状态都带 message 和 nextStep，
+// 这里直接用；老服务端没有这两个字段时用本地文案兜底。
+function statusCard(s) {
+  var msg = String((s && s.message) || "");
+  var next = String((s && s.nextStep) || "");
+  if (!msg) {
+    if (s.status === "downloading") msg = "正在转存 PikPak。";
+    else if (s.status === "not_found") msg = "没找到这部的磁力。";
+    else if (s.status === "error") msg = "服务出错了。";
+    else msg = "暂时没有可播的流。";
+  }
+  if (!next) {
+    if (s.status === "downloading") next = "约 2–5 分钟后重新打开本页就播。";
+    else if (s.status === "not_found") next = "可以换个标题再搜，或等种子出现。";
+    else if (s.status === "error") next = "重新打开本页再试一次。";
+  }
+  var out = "状态：" + msg;
+  if (next) out += "\n下一步：" + next;
+  return out;
+}
+
 async function loadDetail(link) {
   // loadDetail 只收到 link 字符串；服务地址从模块设置里读不到，这里先从缓存里取
   // （打开一次列表时存的）；取不到就提示先打开列表。
@@ -210,8 +237,8 @@ async function loadDetail(link) {
     releaseDate: d.date || "",
   };
   // 详情页就是播放入口：查一下这部在 PikPak 里好了没。好了就把直链挂成 videoUrl，
-  // Rex 会直接给播放键；还没好就把状态写进简介，重新打开本页时会再查。
-  // 注意：打开详情页会触发新片的转存（和第一次点播放是一回事）。
+  // Rex 会直接给播放键；还没好就把服务端的失败占位卡（状态 + 下一步）写进简介最前面，
+  // 重新打开本页时会再查。注意：打开详情页会触发新片的转存（和第一次点播放是一回事）。
   try {
     var s = await getJson(b + "/stream?u=" + encodeURIComponent(link));
     if (s.status === "ready" && Array.isArray(s.streams) && s.streams.length) {
@@ -219,13 +246,12 @@ async function loadDetail(link) {
       if (u.charAt(0) === "/") u = b + u;
       item.videoUrl = freshPlayUrl(u);
       if (s.streams[0].name) item.subtitle = (item.subtitle ? item.subtitle + " · " : "") + s.streams[0].name;
-    } else if (s.status === "downloading") {
-      item.description = "正在转存 PikPak，约 2–5 分钟后重新打开本页就播。" + (item.description ? "\n" + item.description : "");
-    } else if (s.status === "not_found") {
-      item.description = "没找到这部的磁力。" + (item.description ? "\n" + item.description : "");
+    } else if (s.status) {
+      item.description = statusCard(s) + (item.description ? "\n" + item.description : "");
     }
   } catch (e) {
-    // 流状态查不到也不影响看详情；播放键等下次打开时再试。
+    // 流状态查不到也显示原因，不再静默：比如 PikPak 登录失效，简介里会写清楚。
+    item.description = "状态：服务暂时查不到这部的播放状态（" + (e && e.message ? e.message : "未知错误") + "）\n下一步：重新打开本页再试一次。" + (item.description ? "\n" + item.description : "");
   }
   return item;
 }
@@ -250,11 +276,6 @@ async function loadResource(params) {
       };
     });
   }
-  if (d.status === "downloading") {
-    throw new Error(d.message || "正在转存 PikPak，约 2–5 分钟后再点一次就播。");
-  }
-  if (d.status === "not_found") {
-    throw new Error(d.message || "没找到这部的磁力。");
-  }
-  throw new Error((d && d.message) || "服务没给出流。");
+  // 非 ready：把服务端给的原因 + 下一步直接抛出来，Rex 会显示这条错误。
+  throw new Error(statusCard(d));
 }
