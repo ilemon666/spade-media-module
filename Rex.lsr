@@ -1,0 +1,32 @@
+# Rex + spade-media + comet-lite 统一分流：全部走 视频专属
+# 用法：Loon → 配置 → 编辑配置 → 在 [Rule] 最上面粘贴这些行
+# 或作为远程规则导入，策略组必须叫 视频专属（与你截图里的一致）
+# Loon 按顺序匹配，第一条命中即生效，所以放最上面；不要放在 PikPak.lsr 后面也没关系，
+# 因为这些域名和 PikPak.lsr 的域名不重叠，唯一重叠的 mypikpak.com 走的也是同一个策略。
+
+# --- Rex 本体 ---
+DOMAIN-SUFFIX,rexnow.tv,视频专属
+
+# --- 两个自建插件（Worker 都在 joren.ggff.net 下，一条就够）---
+DOMAIN-SUFFIX,joren.ggff.net,视频专属
+
+# --- spade-media 封面 ---
+DOMAIN-SUFFIX,metart.com,视频专属
+DOMAIN-SUFFIX,metartintimate.com,视频专属
+DOMAIN-SUFFIX,metahub.space,视频专属
+
+# --- comet-lite 元数据（TMDB / IMDb / Cinemeta）---
+DOMAIN-SUFFIX,tmdb.org,视频专属
+DOMAIN-SUFFIX,themoviedb.org,视频专属
+DOMAIN-SUFFIX,media-imdb.com,视频专属
+DOMAIN-SUFFIX,imdb.com,视频专属
+DOMAIN-SUFFIX,cinemeta.strem.io,视频专属
+DOMAIN-SUFFIX,theintrodb.org,视频专属
+
+# --- Rex 里其他视频源（截图里已走视频专属的，补全防远程规则失效）---
+DOMAIN-KEYWORD,okemby,视频专属
+DOMAIN-KEYWORD,theluyuan,视频专属
+DOMAIN,emby.bangumi.ca,视频专属
+
+# --- PikPak 兜底（PikPak.lsr 已覆盖，这行只是防它失效时本地还有一条）---
+DOMAIN-SUFFIX,mypikpak.com,视频专属
