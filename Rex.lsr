@@ -23,6 +23,16 @@ DOMAIN-SUFFIX,imdb.com,视频专属
 DOMAIN-SUFFIX,cinemeta.strem.io,视频专属
 DOMAIN-SUFFIX,theintrodb.org,视频专属
 
+# --- 豆瓣（Douban 模块：豆瓣热榜目录 + 搜索建议 + 直链海报 img*.doubanio.com）---
+# 2026-12-01 补：截图里没出现是因为当时没打开豆瓣目录，但一开就会走 FINAL
+DOMAIN-SUFFIX,douban.com,视频专属
+DOMAIN-SUFFIX,doubanio.com,视频专属
+
+# --- comet-lite 编号解析（douban:/trakt: 换 tt 号，都走手机直连，不是 Worker）---
+# 2026-12-01 补：从模块源码里查到的，截图里没出现是因为当时没点这类片单
+DOMAIN-SUFFIX,baran.wang,视频专属
+DOMAIN-SUFFIX,trakt.tv,视频专属
+
 # --- Rex 里其他视频源（截图里已走视频专属的，补全防远程规则失效）---
 DOMAIN-KEYWORD,okemby,视频专属
 DOMAIN-KEYWORD,theluyuan,视频专属
@@ -30,3 +40,6 @@ DOMAIN,emby.bangumi.ca,视频专属
 
 # --- PikPak 兜底（PikPak.lsr 已覆盖，这行只是防它失效时本地还有一条）---
 DOMAIN-SUFFIX,mypikpak.com,视频专属
+DOMAIN-SUFFIX,pikpak.com,视频专属
+# PikPak CDN 后缀：PikPak.lsr 只写了 6 个具体的 sandai.net 主机，换主机就失效；后缀全兜住
+DOMAIN-SUFFIX,sandai.net,视频专属
