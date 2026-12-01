@@ -20,8 +20,16 @@ DOMAIN-SUFFIX,tmdb.org,视频专属
 DOMAIN-SUFFIX,themoviedb.org,视频专属
 DOMAIN-SUFFIX,media-imdb.com,视频专属
 DOMAIN-SUFFIX,imdb.com,视频专属
-DOMAIN-SUFFIX,cinemeta.strem.io,视频专属
+# Stremio 元数据：v3-cinemeta + cinemeta-catalogs 都在 strem.io 下，一个后缀全兜住
+# 2026-12-01 补：日志里 cinemeta-catalogs.strem.io 还在走 FINAL，之前只写了 cinemeta.strem.io 盖不住它
+DOMAIN-SUFFIX,strem.io,视频专属
 DOMAIN-SUFFIX,theintrodb.org,视频专属
+
+# --- 动漫元数据（Rex 动漫目录：Bangumi + AniList + Jikan/MyAnimeList）---
+# 2026-12-01 补：日志里 api.bgm.tv / bgm.tv 在走国外网站，api.jikan.moe / graphql.anilist.co 在走 FINAL
+DOMAIN-SUFFIX,bgm.tv,视频专属
+DOMAIN-SUFFIX,anilist.co,视频专属
+DOMAIN-SUFFIX,jikan.moe,视频专属
 
 # --- 豆瓣（Douban 模块：豆瓣热榜目录 + 搜索建议 + 直链海报 img*.doubanio.com）---
 # 2026-12-01 补：截图里没出现是因为当时没打开豆瓣目录，但一开就会走 FINAL
@@ -30,6 +38,9 @@ DOMAIN-SUFFIX,doubanio.com,视频专属
 
 # --- comet-lite 编号解析（douban:/trakt: 换 tt 号，都走手机直连，不是 Worker）---
 # 2026-12-01 补：从模块源码里查到的，截图里没出现是因为当时没点这类片单
+# 注意：baran.wang 这条可能被你配置里已有的 DOMAIN-SUFFIX,wang,DIRECT 抢先命中
+# （Loon 按顺序匹配，先命中的生效）——如果日志里它还是 DIRECT，把下面这行
+# DOMAIN,stremio-addon-douban.baran.wang,视频专属 加到本地 [Rule] 最上面，本地规则先于远程规则匹配
 DOMAIN-SUFFIX,baran.wang,视频专属
 DOMAIN-SUFFIX,trakt.tv,视频专属
 
@@ -41,5 +52,7 @@ DOMAIN,emby.bangumi.ca,视频专属
 # --- PikPak 兜底（PikPak.lsr 已覆盖，这行只是防它失效时本地还有一条）---
 DOMAIN-SUFFIX,mypikpak.com,视频专属
 DOMAIN-SUFFIX,pikpak.com,视频专属
+# PikPak WebDAV（dav.pikpak.ai）：2026-12-01 日志里它在走 FINAL，补上
+DOMAIN-SUFFIX,pikpak.ai,视频专属
 # PikPak CDN 后缀：PikPak.lsr 只写了 6 个具体的 sandai.net 主机，换主机就失效；后缀全兜住
 DOMAIN-SUFFIX,sandai.net,视频专属
