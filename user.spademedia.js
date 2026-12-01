@@ -1,8 +1,14 @@
-// Rex 模块：MetArt × PikPak v1.2.3
+// Rex 模块：MetArt × PikPak v1.2.4
 // MetArt 最新影片：目录来自 MetArt 官网，点播走你自己的服务——
 // 服务找磁力、转存 PikPak，再出流。服务地址不在文件里写死，装好后在模块设置里
 // 的“服务地址”自己填一次（你的 Worker 地址）；填好打开一次列表，地址就记住了，
 // 详情页直接用。凭证（PikPak 账号）只存在你自己 Cloudflare 账号的 Secret 里，不进这个模块。
+// v1.2.4（2026-12-01）：
+//  - 修“第二天再播显示失效”：PikPak 直链是签名的、约 2 天过期，Rex 播放器会把解析后
+//    的直链缓存下来第二天接着用，过期就失效。改法：播放地址每次都挂新鲜时间戳——
+//    服务端 /stream 回的 /playback 地址自带时间戳，模块在 loadDetail/loadResource
+//    里再挂一次当前时间戳，Rex 每次都认成新地址、重新走 /playback 拿新鲜直链。
+//    服务同步升到 v1.2.5（/stream 的地址自带时间戳）。
 // v1.2.3（2026-11-30）：
 //  - 封面彻底改走服务端：v1.2.1/v1.2.2 想用 Widget.storage 把列表封面带到详情页，
 //    但 Rex 的 storage 在这条路上不可靠（完整 URL 当 key 存取失效，安全短 key 也没救回来），
@@ -38,7 +44,7 @@
 var WidgetMetadata = {
   id: "user.metartpikpak",
   title: "MetArt × PikPak",
-  version: "1.2.3",
+  version: "1.2.4",
   requiredVersion: "0.0.7",
   description: "MetArt 最新影片，点播走自己的 PikPak 服务：服务找磁力、转存 PikPak，再出流。",
   globalParams: [
@@ -103,6 +109,15 @@ function base(params) {
 }
 function fmtNum(n) {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+// 播放地址每次都挂个新鲜时间戳：PikPak 直链是签名的、会过期（约 2 天），Rex 播放器
+// 会把解析后的直链缓存下来第二天接着用，过期就显示失效。地址每次都不一样，Rex 就
+// 认成新地址、重新走 /playback 拿新鲜直链，不会用旧的。
+function freshPlayUrl(u) {
+  u = String(u || "");
+  if (!u) return u;
+  var sep = u.indexOf("?") >= 0 ? "&" : "?";
+  return u + sep + "t=" + Date.now();
 }
 function toItem(c) {
   var sub = (c.modelName || c.model || "") + (c.date ? " · " + c.date : "");
@@ -202,7 +217,7 @@ async function loadDetail(link) {
     if (s.status === "ready" && Array.isArray(s.streams) && s.streams.length) {
       var u = String(s.streams[0].url || "");
       if (u.charAt(0) === "/") u = b + u;
-      item.videoUrl = u;
+      item.videoUrl = freshPlayUrl(u);
       if (s.streams[0].name) item.subtitle = (item.subtitle ? item.subtitle + " · " : "") + s.streams[0].name;
     } else if (s.status === "downloading") {
       item.description = "正在转存 PikPak，约 2–5 分钟后重新打开本页就播。" + (item.description ? "\n" + item.description : "");
@@ -229,7 +244,7 @@ async function loadResource(params) {
       if (u.charAt(0) === "/") u = b + u;
       return {
         name: s.name || "PikPak",
-        url: u,
+        url: freshPlayUrl(u),
         description: s.description || "",
         behaviorHints: s.behaviorHints || {},
       };
