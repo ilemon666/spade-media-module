@@ -1,8 +1,13 @@
-// Rex 模块：MetArt × PikPak v1.2.6
+// Rex 模块：MetArt × PikPak v1.2.8
 // MetArt 最新影片：目录来自 MetArt 官网，点播走你自己的服务——
 // 服务找磁力、转存 PikPak，再出流。服务地址不在文件里写死，装好后在模块设置里
 // 的“服务地址”自己填一次（你的 Worker 地址）；填好打开一次列表，地址就记住了，
 // 详情页直接用。凭证（PikPak 账号）只存在你自己 Cloudflare 账号的 Secret 里，不进这个模块。
+// v1.2.8（2026-12-02）：loadResource 只认自家编号（metartintimate.com 图集
+//    地址）：Rex 开详情页会问遍所有已装流模块，别家链接进来直接拒，不问
+//    Worker、不触发任何下载。抄 comet-lite v1.1.2。
+// v1.2.7（2026-12-01）：详情页加模特卡 + 她的其他作品，点卡进她的全部作品页
+//    （20 部一页，末尾“下一页”）；服务端 /catalog?model= 本来就有，没动。
 // v1.2.6（2026-12-02）：
 //  - 魔法词诊断：搜索框输“检测”（或“诊断”“访问检测”）就返回一张健康卡——
 //    Worker 版本、PikPak 登录状态、库索引数量和更新时间、封面索引数，点卡片进详情
@@ -54,7 +59,7 @@
 var WidgetMetadata = {
   id: "user.metartpikpak",
   title: "MetArt × PikPak",
-  version: "1.2.7",
+  version: "1.2.8",
   requiredVersion: "0.0.7",
   description: "MetArt 最新影片，点播走自己的 PikPak 服务：服务找磁力、转存 PikPak，再出流。",
   globalParams: [
@@ -360,6 +365,10 @@ async function loadResource(params) {
   var b = base(params);
   var link = String(params.link || params.id || "");
   if (!link) throw new Error("没有影片地址");
+  // 只认自家编号：Rex 开详情页会问遍所有已装流模块，别家链接进来直接拒，
+  // 不问 Worker、不触发任何下载。2026-12-02 串台：X 拿 Watch 的 w: 链接
+  // 去问 X Worker 并下了 I'm Filming Myself For You；修法抄 comet-lite v1.1.2。
+  if (link.indexOf("https://www.metartintimate.com/") !== 0) throw new Error("这部不是 MetArt 的影片，找不到流");
   // 把服务地址记下来给 loadDetail 用（它收不到 params）
   try { Widget.storage.set("serviceBase", b); } catch (e) {}
   var url = b + "/stream?u=" + encodeURIComponent(link);
