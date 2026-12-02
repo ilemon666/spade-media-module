@@ -54,5 +54,8 @@ DOMAIN-SUFFIX,mypikpak.com,视频专属
 DOMAIN-SUFFIX,pikpak.com,视频专属
 # PikPak WebDAV（dav.pikpak.ai）：2026-12-01 日志里它在走 FINAL，补上
 DOMAIN-SUFFIX,pikpak.ai,视频专属
+# PikPak 直链新域名（dl.pikpak.io）：2026-12-02 日志里它在走 FINAL，补上
+# 注意它和 pikpak.com 是不同后缀，之前那条盖不住它
+DOMAIN-SUFFIX,pikpak.io,视频专属
 # PikPak CDN 后缀：PikPak.lsr 只写了 6 个具体的 sandai.net 主机，换主机就失效；后缀全兜住
 DOMAIN-SUFFIX,sandai.net,视频专属
