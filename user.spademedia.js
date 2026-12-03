@@ -1,4 +1,24 @@
-// Rex 模块：MetArt × PikPak v1.2.9
+// Rex 模块：MetArt × PikPak v1.3.0
+// MetArt 最新影片：目录来自 MetArt 官网，点播走你自己的服务——
+// 服务找磁力、转存 PikPak，再出流。服务地址不在文件里写死，装好后在模块设置里
+// 的“服务地址”自己填一次（你的 Worker 地址）；填好打开一次列表，地址就记住了，
+// 详情页直接用。凭证（PikPak 账号）只存在你自己 Cloudflare 账号的 Secret 里，不进这个模块。
+// v1.3.0（2026-12-03）：跟 Watch v1.4.3 同步。① 三个排行分区都加年份筛选
+//    （period，最新/2026–2020，跟最新影片一样；服务端 /catalog 按年筛三榜，
+//    走全库排行索引；2002 年只有 2 部、2001 年 11 部、2000 年 18 部，太早的
+//    年份没多少片，暂不往下加）。② 详情只看，点播放才下载：loadDetail 再也不
+//    调无 peek 的 /stream，只调 /scene + /stream?peek=1（只读，只查库），
+//    ready 才挂 videoUrl；没 ready 就在简介末尾加一行 peek 到的实时状态。
+//    下载只走 loadResource（调写路径 /stream）。③ 删占位流卡（v1.2.9 的
+//    placeholderCard）：真机证实 Rex 不渲染 url:"" 的流卡，占位卡等于没加，
+//    没下过的片还是显示“暂无可用资源”——非 ready 恢复 throw。loadResource
+//    cacheDuration 60 秒改成 10 秒（重进就是新状态）。④ 详情页干净：分类
+//    只有 tags（服务端 /scene 从索引补），peoples 是模特（纯名字，不写多少部），
+//    relatedItems 只有她别的作品（最多 9 部）；v1.2.7 的模特卡（“全部作品 ·
+//    N 部”）删掉——Watch v1.3.9 已证实，Rex 不接受从 relatedItems 点进来的
+//    albumList，会把它硬渲染成一部视频的详情页。loadModelPage 和 model:
+//    路由留着（跟 Watch v1.4.3 一样）。⑤ 详情副标题用模特真名（服务端
+//    /scene 从索引补 modelName），不再是 slug。
 // MetArt 最新影片：目录来自 MetArt 官网，点播走你自己的服务——
 // 服务找磁力、转存 PikPak，再出流。服务地址不在文件里写死，装好后在模块设置里
 // 的“服务地址”自己填一次（你的 Worker 地址）；填好打开一次列表，地址就记住了，
@@ -66,7 +86,7 @@
 var WidgetMetadata = {
   id: "user.metartpikpak",
   title: "MetArt × PikPak",
-  version: "1.2.9",
+  version: "1.3.0",
   requiredVersion: "0.0.7",
   description: "MetArt 最新影片，点播走自己的 PikPak 服务：服务找磁力、转存 PikPak，再出流。",
   globalParams: [
@@ -98,21 +118,51 @@ var WidgetMetadata = {
       id: "top_rated", title: "评分最高", functionName: "loadTopRated", cacheDuration: 86400,
       params: [
         { name: "page", title: "页码", type: "page" },
+        { name: "period", title: "年份", type: "enumeration", value: "latest", enumOptions: [
+          { title: "最新", value: "latest" },
+          { title: "2026", value: "2026" },
+          { title: "2025", value: "2025" },
+          { title: "2024", value: "2024" },
+          { title: "2023", value: "2023" },
+          { title: "2022", value: "2022" },
+          { title: "2021", value: "2021" },
+          { title: "2020", value: "2020" },
+        ] },
       ],
     },
     {
       id: "most_viewed", title: "最多观看", functionName: "loadMostViewed", cacheDuration: 86400,
       params: [
         { name: "page", title: "页码", type: "page" },
+        { name: "period", title: "年份", type: "enumeration", value: "latest", enumOptions: [
+          { title: "最新", value: "latest" },
+          { title: "2026", value: "2026" },
+          { title: "2025", value: "2025" },
+          { title: "2024", value: "2024" },
+          { title: "2023", value: "2023" },
+          { title: "2022", value: "2022" },
+          { title: "2021", value: "2021" },
+          { title: "2020", value: "2020" },
+        ] },
       ],
     },
     {
       id: "most_favorite", title: "最多收藏", functionName: "loadMostFavorite", cacheDuration: 86400,
       params: [
         { name: "page", title: "页码", type: "page" },
+        { name: "period", title: "年份", type: "enumeration", value: "latest", enumOptions: [
+          { title: "最新", value: "latest" },
+          { title: "2026", value: "2026" },
+          { title: "2025", value: "2025" },
+          { title: "2024", value: "2024" },
+          { title: "2023", value: "2023" },
+          { title: "2022", value: "2022" },
+          { title: "2021", value: "2021" },
+          { title: "2020", value: "2020" },
+        ] },
       ],
     },
-    { id: "loadResource", title: "播放资源", functionName: "loadResource", type: "stream", cacheDuration: 60 },
+    { id: "loadResource", title: "播放资源", functionName: "loadResource", type: "stream", cacheDuration: 10 },
   ],
   search: {
     id: "search", title: "搜索", functionName: "search",
@@ -186,20 +236,21 @@ async function loadLatest(params) {
 }
 
 // 评分最高：走新站 API 的 RATING 榜（60 部/页，总共 2374 部）。
+// v1.3.0：period 从分区参数里取（最新或某个年份），不再写死 latest。
 async function loadTopRated(params) {
-  var p = { page: params.page, kind: "movie", period: "latest", serviceBase: params.serviceBase };
+  var p = { page: params.page, kind: "movie", period: String(params.period || "latest"), serviceBase: params.serviceBase };
   return loadCatalog(p, "top_rated");
 }
 
 // 最多观看：走新站 API 的 VIEWS 榜。
 async function loadMostViewed(params) {
-  var p = { page: params.page, kind: "movie", period: "latest", serviceBase: params.serviceBase };
+  var p = { page: params.page, kind: "movie", period: String(params.period || "latest"), serviceBase: params.serviceBase };
   return loadCatalog(p, "most_viewed");
 }
 
 // 最多收藏：走新站 API 的 FAVORITES 榜。
 async function loadMostFavorite(params) {
-  var p = { page: params.page, kind: "movie", period: "latest", serviceBase: params.serviceBase };
+  var p = { page: params.page, kind: "movie", period: String(params.period || "latest"), serviceBase: params.serviceBase };
   return loadCatalog(p, "most_favorite");
 }
 
@@ -267,32 +318,18 @@ function statusCard(s) {
   return out;
 }
 
-// 占位流卡（v1.2.9，抄 Catpaw）：loadResource 非 ready 时不抛错，返回一条带
-// 原因+下一步的卡片，Rex 的资源区就显示它，而不是自带的“未加载到相关资源”。
-// url 留空 ""——Catpaw 已解密文件里的原样做法（{name, description, url:""}），
-// 这张卡点不了播，只当状态卡看。没下过的片打开详情页时转存已经开始了，
-// 卡片按实际行为写，不写“点播放开始转存”。与 Watch v1.3.2 / X v1.2.5 一致。
-function placeholderCard(s) {
+// 详情页简介里的转存提示（v1.3.0，抄 Watch v1.3.2）：按 peek 到的实时状态写实话。
+// downloading / not_started 都按实际行为写：转存是打开本页时 Rex 调 loadResource
+// 触发的（loadDetail 自己不再调 /stream）。
+function detailHint(s) {
   var st = String((s && s.status) || "");
-  var code = String((s && s.code) || "");
   if (st === "downloading") {
-    return { name: "正在转存 · 约 2–5 分钟后可播", url: "",
-      description: "状态：正在转存云端，打开本页时已开始。\n下一步：约 2–5 分钟后重新打开本页就播。" };
+    return "状态：正在转存云端，打开本页时已开始。\n下一步：约 2–5 分钟后重新打开本页就播。";
   }
   if (st === "not_started") {
-    return { name: "还没开始转存", url: "",
-      description: "状态：还没开始转存。\n下一步：打开本页时已开始转存，约 2–5 分钟后重新打开本页就播。" };
+    return "状态：还没开始转存。\n下一步：打开本页时已开始转存，约 2–5 分钟后重新打开本页就播。";
   }
-  if (st === "not_found" && code === "NO_VIDEO") {
-    return { name: "这是写真，没有视频", url: "", description: statusCard(s) };
-  }
-  if (st === "not_found") {
-    return { name: "没找到磁力", url: "", description: statusCard(s) };
-  }
-  if (st === "error") {
-    return { name: "服务出错了", url: "", description: statusCard(s) };
-  }
-  return { name: "暂时没有可播的流", url: "", description: statusCard(s) };
+  return statusCard(s);
 }
 
 async function loadDetail(link) {
@@ -310,62 +347,87 @@ async function loadDetail(link) {
   if (link.indexOf("model:") === 0) {
     return await loadModelPage(b, link);
   }
+  // 裸模特名兜底（抄 Watch v1.3.1）：Rex 点 peoples 时可能只传裸 slug/名字（不带
+  // model: 前缀）；这种链接没有图集地址，/scene 只会回骨架。先按模特名查一次目录，
+  // 查到作品就按模特页回；查不到再走 /scene（行为与原来一致）。只有不含 : 和 /
+  // 的非空裸词才走这里，正常图集链接和 model: 链接不受影响。
+  var bare = String(link || "").trim();
+  if (bare && bare.indexOf(":") < 0 && bare.indexOf("/") < 0) {
+    try {
+      var mTry = await getJson(b + "/catalog?model=" + encodeURIComponent(bare.toLowerCase()) + "&page=1");
+      if (mTry && Array.isArray(mTry.items) && mTry.items.length) {
+        return await loadModelPage(b, "model:" + bare.toLowerCase());
+      }
+    } catch (e) { /* 查不到就继续走 /scene */ }
+  }
   var d = await getJson(b + "/scene?u=" + encodeURIComponent(link));
+  var isFilm = String(d.kind || "") === "movie";
   var item = {
     id: d.id || link, type: "url", link: d.url || link,
     title: d.title || "",
-    subtitle: (d.model || "") + (d.date ? " · " + d.date : ""),
+    subtitle: (d.modelName || d.model || "") + (d.date ? " · " + d.date : ""),
     description: d.description || "",
     posterPath: d.poster || "",
     releaseDate: d.date || "",
   };
-  // 详情页就是播放入口：查一下这部在 PikPak 里好了没。好了就把直链挂成 videoUrl，
-  // Rex 会直接给播放键；还没好就把服务端的失败占位卡（状态 + 下一步）写进简介最前面，
-  // 重新打开本页时会再查。注意：打开详情页会触发新片的转存（和第一次点播放是一回事）。
+  // tags 做成 genreItems（原样全上，不过滤）；没有 tags 就不填。
+  // 服务端 /scene 从排行索引补 tags（v1.3.0）；老缓存没有 tags 时这里就是空的。
+  if (Array.isArray(d.tags) && d.tags.length) {
+    item.genreItems = d.tags.map(function (t) {
+      return { id: String(t), title: String(t) };
+    });
+  }
+  // 模特放 peoples，不放 relatedItems——放 relatedItems 会被 Rex 渲染成人物卡，
+  // 作品数被盖住。纯名字，不写多少部；avatar 用封面。
+  var mSlug0 = String(d.model || "").trim().toLowerCase();
+  if (mSlug0) {
+    item.peoples = [{
+      id: "model:" + mSlug0, link: "model:" + mSlug0,
+      title: d.modelName || d.model || mSlug0,
+      avatar: d.poster || "", role: "模特",
+    }];
+  }
+  // v1.3.0 详情只看不下：只调只读 peek 看这部在云端好了没，绝不调无 peek 的
+  // /stream（那会触发新片转存）。ready 才挂 videoUrl；没 ready 就不挂，
+  // 影片在简介末尾加一行 peek 到的实时状态。peek 查不到也不影响详情页本身
+  // （try 包住，什么都不写）。
   try {
-    var s = await getJson(b + "/stream?u=" + encodeURIComponent(link));
+    var s = await getJson(b + "/stream?u=" + encodeURIComponent(link) + "&peek=1");
     if (s.status === "ready" && Array.isArray(s.streams) && s.streams.length) {
       var u = String(s.streams[0].url || "");
       if (u.charAt(0) === "/") u = b + u;
       item.videoUrl = freshPlayUrl(u);
-      if (s.streams[0].name) item.subtitle = (item.subtitle ? item.subtitle + " · " : "") + s.streams[0].name;
-    } else if (s.status) {
-      item.description = statusCard(s) + (item.description ? "\n" + item.description : "");
+      if (s.streams[0].name) item.subtitle = item.subtitle + " · " + s.streams[0].name;
+    } else if (isFilm && s.status) {
+      item.description = (item.description ? item.description + "\n" : "")
+        + detailHint(s);
     }
-  } catch (e) {
-    // 流状态查不到也显示原因，不再静默：比如 PikPak 登录失效，简介里会写清楚。
-    item.description = "状态：服务暂时查不到这部的播放状态（" + (e && e.message ? e.message : "未知错误") + "）\n下一步：重新打开本页再试一次。" + (item.description ? "\n" + item.description : "");
-  }
-  // 模特入口（v1.2.7）：详情页下面挂模特卡 + 她别的作品。点模特卡进她的全部作品。
-  // 查不到也不影响详情页本身（try 包住）。
+  } catch (e) { /* peek 查不到不影响详情页，播放时再由 loadResource 查 */ }
+  // 相似作品：只放她别的作品（最多 9 部）。v1.2.7 的模特卡（“全部作品 · N 部”）
+  // 已删掉（v1.3.0）：Watch v1.3.9 已证实，Rex 不接受从 relatedItems 点进来的
+  // albumList，会把它硬渲染成一部视频的详情页，所以相关行里放列表入口走不通。
   try {
     var mSlug = String(d.model || "").trim().toLowerCase();
     if (mSlug) {
       var mCat = await getJson(b + "/catalog?model=" + encodeURIComponent(mSlug) + "&page=1");
       if (mCat && Array.isArray(mCat.items) && mCat.items.length) {
-        var mTotal = mCat.total || mCat.items.length;
-        var mName = (mCat.items[0] && (mCat.items[0].modelName || mCat.items[0].model)) || d.modelName || mSlug;
-        var person = {
-          id: "model:" + mSlug, type: "person", mediaType: "person",
-          link: "model:" + mSlug, title: mName, name: mName,
-          subtitle: "全部作品 · " + mTotal + " 部",
-          avatar: d.poster || "", avatarUrl: d.poster || "", posterPath: d.poster || "",
-        };
-        var rel = [person];
-        for (var ri = 0; ri < mCat.items.length && rel.length < 10; ri++) {
+        var rel = [];
+        for (var ri = 0; ri < mCat.items.length && rel.length < 9; ri++) {
           var rc = mCat.items[ri];
           if (String(rc.url || rc.id || "") === String(d.url || link)) continue;
           rel.push(toItem(rc));
         }
-        item.relatedItems = rel;
+        if (rel.length) item.relatedItems = rel;
       }
     }
-  } catch (e) { /* 模特栏失败不影响详情页 */ }
+  } catch (e) { /* 相似作品失败不影响详情页 */ }
   return item;
 }
 
-// 模特作品页（v1.2.7，详情页的模特卡点进来）：返回一个作品列表页，20 部一页，
-// 多了在末尾挂一个“下一页”接着翻。link 形如 model:<slug> 或 model:<slug>:<页码>。
+// 模特作品页（v1.2.7，详情页的模特卡点进来；v1.3.0 起模特卡已删，入口只剩
+// peoples 的 model: 链接和裸模特名兜底——函数本身留着，跟 Watch v1.4.3 一样）：
+// 返回一个作品列表页，20 部一页，多了在末尾挂一个“下一页”接着翻。
+// link 形如 model:<slug> 或 model:<slug>:<页码>。
 async function loadModelPage(b, link) {
   var parts = String(link).split(":");
   var slug = (parts[1] || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
@@ -420,7 +482,8 @@ async function loadResource(params) {
       };
     });
   }
-  // 非 ready 不抛错（v1.2.9）：返回占位流卡，Rex 资源区显示状态+下一步，
-  // 而不是自带的“未加载到相关资源”。url 留空是 Catpaw 的原样做法。
-  return [placeholderCard(d)];
+  // 非 ready 恢复 throw（v1.3.0）：v1.2.9 的占位流卡已删掉——真机证实 Rex 不渲染
+  // url:"" 的流卡，没下过的片还是显示“暂无可用资源”，占位卡等于没加。
+  if (d.status) throw new Error(statusCard(d));
+  throw new Error("服务没给出流。");
 }
